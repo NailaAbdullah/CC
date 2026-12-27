@@ -1,0 +1,98 @@
+terraform {
+  required_version = ">= 1.5.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+}
+
+# Get administrator's public IP
+data "http" "my_ip" {
+  url = "https://icanhazip.com"
+}
+
+# Create application VPC
+resource "aws_vpc" "myapp_vpc" {
+  cidr_block           = var.vpc_cidr_block
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = merge(local.common_tags, {
+    Name = "${var.env_prefix}-vpc"
+  })
+}
+
+# Networking module
+module "networking" {
+  source = "./modules/networking"
+
+  vpc_id                 = aws_vpc.myapp_vpc.id
+  default_route_table_id = aws_vpc.myapp_vpc.default_route_table_id
+  subnet_cidr_block      = var.subnet_cidr_block
+  availability_zone      = var.availability_zone
+  env_prefix             = var.env_prefix
+  common_tags            = local.common_tags
+}
+
+# Security module
+module "security" {
+  source = "./modules/security"
+
+  vpc_id      = aws_vpc.myapp_vpc.id
+  env_prefix  = var.env_prefix
+  common_tags = local.common_tags
+  my_ip       = local.my_ip
+}
+
+# Nginx reverse proxy server
+module "nginx_server" {
+  source = "./modules/webserver"
+
+  env_prefix        = var.env_prefix
+  instance_name     = "nginx"
+  instance_type     = var.instance_type
+  ami_id            = var.ami_id
+  availability_zone = var.availability_zone
+  subnet_id         = module.networking.subnet_id
+  security_group_id = module.security.nginx_sg_id
+  public_key        = var.public_key
+  script_path       = "scripts/nginx.sh"
+  backend_private_ips = {
+    for name, server in module.backend_servers : name => server.private_ip
+  }
+  instance_suffix = "nginx"
+  common_tags     = local.common_tags
+}
+
+# Three Apache backend servers
+module "backend_servers" {
+  for_each = {
+    for server in local.backend_servers : server.name => server
+  }
+
+  source = "./modules/webserver"
+
+  env_prefix        = var.env_prefix
+  instance_name     = each.value.name
+  instance_type     = var.instance_type
+  ami_id            = var.ami_id
+  availability_zone = var.availability_zone
+  subnet_id         = module.networking.subnet_id
+  security_group_id = module.security.backend_sg_id
+  public_key        = var.public_key
+  script_path       = each.value.script_path
+  instance_suffix   = each.value.suffix
+  common_tags       = local.common_tags
+}

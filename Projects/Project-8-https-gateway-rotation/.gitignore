@@ -1,0 +1,29 @@
+# Terraform generated files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Sensitive Terraform variables
+terraform.tfvars
+*.auto.tfvars
+
+# Private keys and certificates
+*.pem
+*.key
+*.crt
+
+# AWS credentials
+.aws/
+.env
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Ansible generated files
+*.retry
+
+# Temporary and backup files
+*.bak
+*.tmp

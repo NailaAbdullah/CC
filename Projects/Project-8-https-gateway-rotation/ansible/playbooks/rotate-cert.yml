@@ -1,0 +1,107 @@
+---
+- name: Rotate Project 8 Gateway SSL Certificate
+  hosts: gateway
+  become: true
+
+  vars:
+    certificate_path: /etc/nginx/ssl/certs/gateway.crt
+    certificate_key_path: /etc/nginx/ssl/private/gateway.key
+    certificate_validity_days: 30
+    certificate_rotation_threshold: 7
+    force_certificate_rotation: false
+
+  tasks:
+    - name: Check whether certificate exists
+      ansible.builtin.stat:
+        path: "{{ certificate_path }}"
+      register: certificate_file
+
+    - name: Check certificate expiry threshold
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - "{{ certificate_path }}"
+          - -noout
+          - -checkend
+          - "{{ certificate_rotation_threshold * 86400 }}"
+      register: certificate_expiry_check
+      changed_when: false
+      failed_when: false
+      when: certificate_file.stat.exists
+
+    - name: Decide whether certificate rotation is required
+      ansible.builtin.set_fact:
+        rotation_required: >-
+          {{
+            (force_certificate_rotation | bool)
+            or (not certificate_file.stat.exists)
+            or ((certificate_expiry_check.rc | default(1)) != 0)
+          }}
+
+    - name: Display certificate rotation decision
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            'Certificate rotation is required.'
+            if rotation_required
+            else 'Certificate is valid. No rotation required.'
+          }}
+
+    - name: Backup existing certificate
+      ansible.builtin.copy:
+        src: "{{ certificate_path }}"
+        dest: "{{ certificate_path }}.{{ ansible_date_time.iso8601_basic_short }}.bak"
+        remote_src: true
+        mode: "0644"
+      when: rotation_required and certificate_file.stat.exists
+
+    - name: Backup existing private key
+      ansible.builtin.copy:
+        src: "{{ certificate_key_path }}"
+        dest: "{{ certificate_key_path }}.{{ ansible_date_time.iso8601_basic_short }}.bak"
+        remote_src: true
+        mode: "0600"
+      when: rotation_required and certificate_file.stat.exists
+
+    - name: Generate replacement certificate and private key
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -nodes
+          - -newkey
+          - rsa:2048
+          - -keyout
+          - "{{ certificate_key_path }}"
+          - -out
+          - "{{ certificate_path }}"
+          - -days
+          - "{{ certificate_validity_days | string }}"
+          - -subj
+          - "/CN={{ ansible_host }}"
+          - -addext
+          - "subjectAltName=IP:{{ ansible_host }}"
+      when: rotation_required
+
+    - name: Secure replacement private key
+      ansible.builtin.file:
+        path: "{{ certificate_key_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      when: rotation_required
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+      when: rotation_required
+
+    - name: Reload Nginx after successful validation
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+      when: rotation_required

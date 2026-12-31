@@ -1,0 +1,44 @@
+---
+- name: Create SSL certificate directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ certificate_directory }}"
+    - "{{ certificate_directory }}/certs"
+
+- name: Secure private key directory
+  ansible.builtin.file:
+    path: "{{ certificate_directory }}/private"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Generate SSL private key
+  community.crypto.openssl_privatekey:
+    path: "{{ certificate_key_path }}"
+    type: RSA
+    size: 2048
+    mode: "0600"
+
+- name: Generate Certificate Signing Request
+  community.crypto.openssl_csr:
+    path: "{{ certificate_directory }}/gateway.csr"
+    privatekey_path: "{{ certificate_key_path }}"
+    common_name: "{{ certificate_common_name }}"
+    subject_alt_name:
+      - "IP:{{ ansible_host }}"
+
+- name: Generate self-signed SSL certificate
+  community.crypto.x509_certificate:
+    path: "{{ certificate_path }}"
+    csr_path: "{{ certificate_directory }}/gateway.csr"
+    privatekey_path: "{{ certificate_key_path }}"
+    provider: selfsigned
+    selfsigned_not_after: "+{{ certificate_validity_days }}d"
+  notify:
+    - Validate Nginx configuration
+    - Reload Nginx

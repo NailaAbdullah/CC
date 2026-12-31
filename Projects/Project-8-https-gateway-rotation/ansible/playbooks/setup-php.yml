@@ -1,0 +1,8 @@
+---
+- name: Configure Project 8 PHP Application
+  hosts: php_app
+  become: true
+
+  roles:
+    - php_app
+

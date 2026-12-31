@@ -1,0 +1,7 @@
+---
+certificate_directory: /etc/nginx/ssl
+certificate_key_path: /etc/nginx/ssl/private/gateway.key
+certificate_path: /etc/nginx/ssl/certs/gateway.crt
+
+certificate_common_name: "{{ ansible_host }}"
+certificate_validity_days: 30

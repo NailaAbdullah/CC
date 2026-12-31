@@ -1,0 +1,8 @@
+
+---
+- name: Configure Project 8 Static Application
+  hosts: static_app
+  become: true
+
+  roles:
+    - static_app

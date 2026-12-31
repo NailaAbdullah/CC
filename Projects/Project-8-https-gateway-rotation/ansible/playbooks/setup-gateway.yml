@@ -1,0 +1,8 @@
+---
+- name: Configure Project 8 HTTPS Gateway
+  hosts: gateway
+  become: true
+
+  roles:
+    - certificate
+    - gateway

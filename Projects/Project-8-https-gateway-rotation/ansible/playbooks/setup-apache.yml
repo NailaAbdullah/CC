@@ -1,0 +1,8 @@
+
+---
+- name: Configure Project 8 Apache Application
+  hosts: apache_app
+  become: true
+
+  roles:
+    - apache_app

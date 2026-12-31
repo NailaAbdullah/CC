@@ -1,0 +1,56 @@
+
+server {
+    listen 80;
+    server_name _;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/ssl/certs/gateway.crt;
+    ssl_certificate_key /etc/nginx/ssl/private/gateway.key;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+
+    error_page 502 503 504 /50x.html;
+
+    location = /50x.html {
+        root /usr/share/nginx/html;
+        internal;
+    }
+
+    location = / {
+        default_type text/plain;
+        return 200 "Project 8 HTTPS Gateway is running\n";
+    }
+
+    location /static/ {
+        proxy_pass http://10.20.2.187/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /apache/ {
+        proxy_pass http://10.20.2.86/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /php/ {
+        proxy_pass http://10.20.2.24/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

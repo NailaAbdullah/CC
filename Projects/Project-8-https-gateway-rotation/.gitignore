@@ -27,3 +27,4 @@ __pycache__/
 # Temporary and backup files
 *.bak
 *.tmp
+ansible/inventory.ini
